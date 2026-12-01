@@ -1,0 +1,18 @@
+{{- $remote := .Values.console.remoteSiteAccess | default dict }}
+{{- if and .Values.console.enabled $remote.enabled }}
+# Multi-site mode: a token that lets the KeenPG console of ANOTHER site (for
+# example the DC console) manage the KeenPG clusters of THIS site through its
+# API server. Read it with:
+#   kubectl -n {{ .Release.Namespace }} get secret keenpgo-console-remote -o jsonpath='{.data.token}' | base64 -d
+# Delete the Secret (or set console.remoteSiteAccess.enabled=false) to revoke it.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: keenpgo-console-remote
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.consoleLabels" . | nindent 4 }}
+  annotations:
+    kubernetes.io/service-account.name: keenpgo-console
+type: kubernetes.io/service-account-token
+{{- end }}
