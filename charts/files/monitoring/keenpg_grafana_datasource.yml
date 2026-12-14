@@ -1,0 +1,32 @@
+###
+#
+# Copyright © 2017-2026 Crunchy Data Solutions, Inc. All Rights Reserved.
+#
+###
+
+# config file version
+apiVersion: 1
+
+datasources:
+  - name: PROMETHEUS
+    type: prometheus
+    access: proxy
+    url: http://$PROM_HOST:$PROM_PORT
+    isDefault: True
+    editable: False
+    orgId: 1
+    version: 1
+  # Loki of config/logging. It is here (not in config/logging) because Grafana
+  # reads data sources only when it starts: this way the "PostgreSQL Logs"
+  # dashboard works as soon as config/logging is applied, with no restart.
+  # Without config/logging this data source simply has no logs.
+  - name: LOKI
+    type: loki
+    uid: keenpg-loki
+    access: proxy
+    url: http://keenpg-loki:3100
+    editable: False
+    orgId: 1
+    version: 1
+    jsonData:
+      maxLines: 1000

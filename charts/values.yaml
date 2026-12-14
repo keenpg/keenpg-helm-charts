@@ -31,9 +31,9 @@ operator:
   # -- Verbose operator logging (KEENPG_DEBUG).
   debug: false
   # -- Comma-separated feature gates (KEENPG_FEATURE_GATES).
-  featureGates: ""
+  featureGates: "OpenTelemetryMetrics=true,OpenTelemetryLogs=true"
   # -- Name of the leader election Lease.
-  leaseName: cpk-leader-election-lease
+  leaseName: keenpgo-leader-election-lease
   # -- Extra environment variables for the operator container.
   extraEnv: []
   resources: {}
@@ -77,18 +77,26 @@ relatedImages:
   POSTGRES_17_GIS_3.6: quay.io/keenpg/keenpg-postgres:ubi9-17.11-3.6-6.0
   POSTGRES_18: quay.io/keenpg/keenpg-postgres:ubi9-18.6-6.0
   POSTGRES_18_GIS_3.6: quay.io/keenpg/keenpg-postgres:ubi9-18.6-3.6-6.0
-  PGBACKREST: quay.io/keenpg/keenpg-pgbackrest:ubi9-2.59.0-6.0
-  PGBOUNCER: quay.io/keenpg/keenpg-pgbouncer:ubi9-1.25-6.0
+  PGBACKREST: quay.io/keenpg/keenpg-pgbackrest:ubi9-2.59-6.0
+  PGBOUNCER: quay.io/keenpg/keenpg-pgbouncer:1.25-v6.0
   PGEXPORTER: quay.io/keenpg/keenpg-postgres-exporter:ubi9-0.19.1-6.0
   PGUPGRADE: quay.io/keenpg/keenpg-upgrade:ubi9-18.6-6.0
-  STANDALONE_PGADMIN: quay.io/keenpg/keenpg-pgadmin4:ubi9-9.17-6.0
-  COLLECTOR: quay.io/keenpg/keenpg-collector:ubi9-6.0.3-6.0
+  COLLECTOR: quay.io/keenpg/keenpg-collector:ubi9-6.0
 
 # ---------------------------------------------------------------------------
 # Console (web UI) and its PostgreSQL database
 # ---------------------------------------------------------------------------
 console:
   enabled: true
+  remoteSiteAccess:
+    # -- Multi-site mode: make a token (Secret keenpgo-console-remote) that the
+    # console of another site uses to manage the clusters of this site.
+    # Turn on at the DR / NDC sites that the DC console should manage.
+    enabled: false
+  # -- Prometheus and Grafana the console reads. Empty = the ones of
+  # monitoring.enabled in this namespace. Set them to use your own.
+  prometheusURL: ""
+  grafanaURL: ""
   image:
     repository: quay.io/keenpg/keenpgo-ui
     tag: v6.0
@@ -158,3 +166,97 @@ console:
     nodeSelector: {}
     tolerations: []
     affinity: {}
+
+# ---------------------------------------------------------------------------
+# Monitoring: Prometheus, Alertmanager and Grafana (same as config/monitoring)
+# ---------------------------------------------------------------------------
+# The console shows Grafana under Observability > Dashboards and reads
+# Prometheus for Insights. Turn a cluster's metrics on in the console
+# (Create cluster > Monitoring and logging, or the cluster's Overview >
+# Features > Monitoring and logging).
+monitoring:
+  enabled: true
+  # -- OpenShift assigns user and group ids itself: true leaves out fsGroup.
+  openshift: false
+  fsGroup: 26
+  prometheus:
+    image:
+      repository: docker.io/prom/prometheus
+      tag: v2.54.1
+      pullPolicy: IfNotPresent
+    # -- How long metrics are kept.
+    retention: 15d
+    storage:
+      size: 5Gi
+      # -- Empty = cluster default StorageClass. "-" = no class.
+      storageClassName: ""
+    # -- Name of the ClusterRole/ClusterRoleBinding Prometheus uses to find
+    # the database pods (cluster-wide names: change for a second install).
+    clusterRoleName: keenpg-prometheus
+    # -- Extra alert rules, added to files/monitoring/keenpg-alert-rules-pg.yml
+    # (a Prometheus rules file as YAML text: "groups: [...]").
+    extraRules: ""
+    resources: {}
+  alertmanager:
+    enabled: true
+    image:
+      repository: docker.io/prom/alertmanager
+      tag: v0.28.1
+      pullPolicy: IfNotPresent
+    # -- Your own alertmanager.yml (receivers: e-mail, Slack, PagerDuty...).
+    # Empty = files/monitoring/alertmanager.yml (an e-mail example).
+    #   --set-file monitoring.alertmanager.config=./alertmanager.yml
+    config: ""
+    storage:
+      size: 5Gi
+      storageClassName: ""
+    resources: {}
+  grafana:
+    image:
+      repository: docker.io/grafana/grafana
+      tag: 11.1.13
+      pullPolicy: IfNotPresent
+    admin:
+      username: admin
+      # -- Leave empty to generate a random password (kept across upgrades).
+      password: ""
+      # -- Use an existing Secret (keys "username" and "password") instead.
+      existingSecret: ""
+    storage:
+      size: 5Gi
+      storageClassName: ""
+    service:
+      type: ClusterIP
+      # -- Only used when type is NodePort.
+      nodePort: null
+    resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ---------------------------------------------------------------------------
+# Logging: Loki (same as config/logging). The "PostgreSQL Logs" dashboard
+# appears in Grafana. Turn a cluster's logs on in the console.
+# ---------------------------------------------------------------------------
+logging:
+  enabled: true
+  loki:
+    image:
+      repository: docker.io/grafana/loki
+      tag: 3.7.9
+      pullPolicy: IfNotPresent
+    # -- How long logs are kept.
+    retention: 168h
+    storage:
+      size: 10Gi
+      storageClassName: ""
+    # -- OpenShift assigns user and group ids itself: set to null there.
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { memory: 1Gi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

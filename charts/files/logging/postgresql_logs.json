@@ -1,0 +1,1326 @@
+{
+  "__inputs": [],
+  "__elements": {},
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "11.1.13"
+    },
+    {
+      "type": "datasource",
+      "id": "loki",
+      "name": "Loki",
+      "version": "1.0.0"
+    },
+    {
+      "type": "panel",
+      "id": "logs",
+      "name": "Logs",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "stat",
+      "name": "Stat",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "timeseries",
+      "name": "Time series",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "bargauge",
+      "name": "Bar gauge",
+      "version": ""
+    },
+    {
+      "type": "panel",
+      "id": "table",
+      "name": "Table",
+      "version": ""
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "datasource",
+          "uid": "grafana"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "Logs of every KeenPG cluster from the OpenTelemetry collector, stored in Loki: problems first, then PostgreSQL, Patroni, pgBackRest and PgBouncer each on their own. Purple = fatal/critical, red = error, yellow = warning, green = normal.",
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Fatal / critical",
+      "description": "FATAL and PANIC from PostgreSQL and PgBouncer, CRITICAL from Patroni, in the selected time range",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "sum(count_over_time({k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | level=\"critical\" [$__range])) or vector(0)",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "Fatal / critical"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "unit": "short",
+          "noValue": "0",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "id": 1,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Errors",
+      "description": "ERROR lines from every source",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "sum(count_over_time({k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | level=\"error\" [$__range])) or vector(0)",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "Errors"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "red"
+          },
+          "unit": "short",
+          "noValue": "0",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "id": 2,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 0
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Warnings",
+      "description": "WARNING / WARN lines from every source",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "sum(count_over_time({k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | level=\"warning\" [$__range])) or vector(0)",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "Warnings"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "yellow"
+          },
+          "unit": "short",
+          "noValue": "0",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "yellow",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "id": 3,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 0
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Slow queries",
+      "description": "Statements slower than log_min_duration_statement (PostgreSQL logs \"duration: ... ms\")",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "sum(count_over_time({k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" |= \"duration:\" | process_executable_name=\"postgres\" [$__range])) or vector(0)",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "Slow queries"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "unit": "short",
+          "noValue": "0",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "id": 4,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 0
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Backup problems",
+      "description": "pgBackRest errors and warnings: backups and WAL archiving",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "sum(count_over_time({k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | process_executable_name=\"pgbackrest\" | level=~\"critical|error|warning\" [$__range])) or vector(0)",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "Backup problems"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "semi-dark-red"
+          },
+          "unit": "short",
+          "noValue": "0",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "semi-dark-red",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "id": 5,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 0
+      }
+    },
+    {
+      "type": "stat",
+      "title": "All log lines",
+      "description": "Every log line with the selected levels",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "sum(count_over_time({k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | level=~\"$level\" [$__range])) or vector(0)",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "All log lines"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "unit": "short",
+          "noValue": "0",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "id": 6,
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 0
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Log lines by level",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "description": "How many lines each level wrote over time: purple = fatal/critical, red = error, yellow = warning, green = normal",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "sum by (level) (count_over_time({k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | level=~\"$level\" [$__auto]))",
+          "queryType": "range",
+          "editorMode": "code",
+          "legendFormat": "{{level}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "barAlignment": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "showPoints": "never"
+          },
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "critical"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "error"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "warning"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "yellow"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "info"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "debug"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 7,
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 4
+      }
+    },
+    {
+      "type": "bargauge",
+      "title": "Log lines by source",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "description": "Which component wrote the lines",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "sum by (process_executable_name) (count_over_time({k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | level=~\"$level\" [$__range]))",
+          "queryType": "instant",
+          "editorMode": "code",
+          "legendFormat": "{{process_executable_name}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "postgres"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "patroni"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "purple"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pgbackrest"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pgbouncer"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto",
+        "minVizHeight": 16,
+        "maxVizHeight": 40,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 8,
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 4
+      }
+    },
+    {
+      "type": "row",
+      "title": "Problems: fatal, errors and warnings from every source",
+      "collapsed": false,
+      "panels": [],
+      "id": 9,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      }
+    },
+    {
+      "type": "logs",
+      "title": "Problems",
+      "description": "Only lines that need attention, newest first. Colour: purple = fatal/critical, red = error, yellow = warning",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "{k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | json message, user, dbname, statement | drop __error__, __error_details__ | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | level=~\"critical|error|warning\" | level=~\"$level\" | line_format `{{ .process_executable_name | upper | printf \"%-10s\" }} {{ .severity_text | printf \"%-8s\" }} {{ if .message }}{{ if .dbname }}[{{ .user }}@{{ .dbname }}] {{ end }}{{ .message }}{{ if .statement }}  -- statement: {{ .statement }}{{ end }}{{ else }}{{ __line__ }}{{ end }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 1000
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "id": 10,
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 13
+      }
+    },
+    {
+      "type": "row",
+      "title": "PostgreSQL: database server",
+      "collapsed": false,
+      "panels": [],
+      "id": 11,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      }
+    },
+    {
+      "type": "logs",
+      "title": "PostgreSQL logs",
+      "description": "Each line: level, [user@database], message, the statement that caused it and its SQLSTATE code",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "{k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | process_executable_name=\"postgres\" | json user, dbname, message, statement, state_code, application_name | drop __error__, __error_details__ | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | level=~\"$level\" | line_format `{{ .severity_text | printf \"%-8s\" }} {{ if .dbname }}[{{ .user }}@{{ .dbname }}] {{ end }}{{ .message }}{{ if .statement }}  -- statement: {{ .statement }}{{ end }}{{ if .state_code }}  ({{ .state_code }}){{ end }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 1000
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "id": 12,
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      }
+    },
+    {
+      "type": "table",
+      "title": "Slowest statements",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "description": "The ten slowest statements logged in the time range (slowest single run). PostgreSQL logs them when log_min_duration_statement is set on the cluster",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "topk(10, max by (dbname, statement) (max_over_time({k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | process_executable_name=\"postgres\" |= \"duration:\" | json dbname, message | line_format `{{ .message }}` | regexp `duration: (?P<ms>[0-9.]+) ms(\\s+(statement|execute[^:]*|bind[^:]*|parse[^:]*): (?P<statement>.*))?` | unwrap ms [$__range])))",
+          "queryType": "instant",
+          "editorMode": "code"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "dbname": "Database",
+              "statement": "Statement"
+            },
+            "indexByName": {
+              "Database": 0,
+              "Statement": 1
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Slowest run",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byType",
+              "options": "number"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Slowest run"
+              },
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "gradient"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1000
+                    },
+                    {
+                      "color": "red",
+                      "value": 5000
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Database"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Slowest run",
+            "desc": true
+          }
+        ]
+      },
+      "id": 13,
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 36
+      }
+    },
+    {
+      "type": "logs",
+      "title": "Slow queries",
+      "description": "Every slow statement as it happened",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "{k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | process_executable_name=\"postgres\" |= \"duration:\" | json user, dbname, message, statement, state_code, application_name | drop __error__, __error_details__ | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | line_format `{{ .severity_text | printf \"%-8s\" }} {{ if .dbname }}[{{ .user }}@{{ .dbname }}] {{ end }}{{ .message }}{{ if .statement }}  -- statement: {{ .statement }}{{ end }}{{ if .state_code }}  ({{ .state_code }}){{ end }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 1000
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "id": 14,
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 36
+      }
+    },
+    {
+      "type": "row",
+      "title": "Patroni: high availability, leader election and failover",
+      "collapsed": false,
+      "panels": [],
+      "id": 15,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 45
+      }
+    },
+    {
+      "type": "logs",
+      "title": "Patroni logs",
+      "description": "Who is leader, replicas following, switchovers and failovers",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "{k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | process_executable_name=\"patroni\" | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | level=~\"$level\" | line_format `{{ .severity_text | printf \"%-8s\" }} {{ __line__ }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 1000
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "id": 16,
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 46
+      }
+    },
+    {
+      "type": "row",
+      "title": "pgBackRest: backups and WAL archiving",
+      "collapsed": false,
+      "panels": [],
+      "id": 17,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 55
+      }
+    },
+    {
+      "type": "logs",
+      "title": "pgBackRest logs",
+      "description": "Backup runs on the repository host, and WAL archive-push / archive-get on the database pods",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "{k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | process_executable_name=\"pgbackrest\" | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | level=~\"$level\" | line_format `{{ .severity_text | printf \"%-8s\" }} {{ __line__ }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 1000
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "id": 18,
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 56
+      }
+    },
+    {
+      "type": "row",
+      "title": "PgBouncer: connection pooler",
+      "collapsed": false,
+      "panels": [],
+      "id": 19,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 65
+      }
+    },
+    {
+      "type": "logs",
+      "title": "PgBouncer logs",
+      "description": "Client and server connections, pool statistics and TLS",
+      "datasource": {
+        "type": "loki",
+        "uid": "keenpg-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "keenpg-loki"
+          },
+          "expr": "{k8s_namespace_name=~\"$namespace\", k8s_pod_name=~\"$pod\"} |~ \"(?i)$search\" | process_executable_name=\"pgbouncer\" | label_format level=`{{ $s := lower .severity_text }}{{ if or (eq $s \"fatal\") (eq $s \"panic\") (eq $s \"critical\") }}critical{{ else if eq $s \"error\" }}error{{ else if or (eq $s \"warning\") (eq $s \"warn\") }}warning{{ else if or (hasPrefix \"debug\" $s) (eq $s \"noise\") (eq $s \"trace\") }}debug{{ else }}info{{ end }}` | level=~\"$level\" | line_format `{{ .severity_text | printf \"%-8s\" }} {{ __line__ }}`",
+          "queryType": "range",
+          "editorMode": "code",
+          "maxLines": 1000
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "id": 20,
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 66
+      }
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": [
+    "vendor=keenpg",
+    "logs"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "namespace",
+        "label": "Namespace",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "keenpg-loki"
+        },
+        "query": "label_values(k8s_namespace_name)",
+        "definition": "label_values(k8s_namespace_name)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "sort": 1,
+        "hide": 0,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "name": "pod",
+        "label": "Pod",
+        "type": "query",
+        "datasource": {
+          "type": "loki",
+          "uid": "keenpg-loki"
+        },
+        "query": "label_values({k8s_namespace_name=~\"$namespace\"}, k8s_pod_name)",
+        "definition": "label_values({k8s_namespace_name=~\"$namespace\"}, k8s_pod_name)",
+        "refresh": 2,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "sort": 1,
+        "hide": 0,
+        "options": [],
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "name": "level",
+        "label": "Level",
+        "type": "custom",
+        "query": "critical,error,warning,info,debug",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".+",
+        "hide": 0,
+        "options": [
+          {
+            "selected": false,
+            "text": "critical",
+            "value": "critical"
+          },
+          {
+            "selected": false,
+            "text": "error",
+            "value": "error"
+          },
+          {
+            "selected": false,
+            "text": "warning",
+            "value": "warning"
+          },
+          {
+            "selected": false,
+            "text": "info",
+            "value": "info"
+          },
+          {
+            "selected": false,
+            "text": "debug",
+            "value": "debug"
+          }
+        ],
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        }
+      },
+      {
+        "name": "search",
+        "label": "Search",
+        "type": "textbox",
+        "query": "",
+        "hide": 0,
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "description": "Show only lines containing this text (case-insensitive, regular expression)"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "PostgreSQL Logs",
+  "uid": "keenpg-postgresql-logs",
+  "version": 2,
+  "weekStart": ""
+}

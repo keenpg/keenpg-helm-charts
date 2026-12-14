@@ -1,0 +1,158 @@
+{{- $lg := .Values.logging | default dict }}
+{{- if $lg.enabled }}
+{{- $k := $lg.loki }}
+{{- $conf := .Files.Get "files/logging/loki.yaml" | replace "retention_period: 168h" (printf "retention_period: %s" $k.retention) | replace "max_query_lookback: 168h" (printf "max_query_lookback: %s" $k.retention) }}
+# Loki: one log store for every KeenPG cluster. The OpenTelemetry collector in
+# each PostgreSQL pod sends its logs to http://keenpg-loki.<namespace>.svc:3100/otlp
+# (the console sets that up when you turn logging on for a cluster).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: loki
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.loggingLabels" . | nindent 4 }}
+{{- include "keenpg-operator.imagePullSecrets" . | nindent 0 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keenpg-loki
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.loggingLabels" . | nindent 4 }}
+data:
+  loki.yaml: |-
+    {{- $conf | nindent 4 }}
+---
+# The "PostgreSQL Logs" dashboard; Grafana (monitoring.enabled) shows it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards-logging
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.loggingLabels" . | nindent 4 }}
+data:
+  postgresql_logs.json: |-
+    {{- .Files.Get "files/logging/postgresql_logs.json" | nindent 4 }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: lokidata
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.loggingLabels" . | nindent 4 }}
+  annotations:
+    # keep the stored logs on helm uninstall
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- include "keenpg-operator.storageClass" $k.storage | nindent 2 }}
+  resources:
+    requests:
+      storage: {{ $k.storage.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keenpg-loki
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.loggingLabels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "keenpg-operator.loggingSelectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 3100
+      targetPort: 3100
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keenpg-loki
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.loggingLabels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "keenpg-operator.loggingSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "keenpg-operator.loggingLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ $conf | sha256sum }}
+    spec:
+      serviceAccountName: loki
+      {{- include "keenpg-operator.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        runAsNonRoot: true
+        {{- with $k.runAsUser }}
+        runAsUser: {{ . }}
+        {{- end }}
+        {{- with $k.runAsGroup }}
+        runAsGroup: {{ . }}
+        {{- end }}
+        {{- with $k.fsGroup }}
+        fsGroup: {{ . }}
+        {{- end }}
+      containers:
+        - name: loki
+          image: "{{ $k.image.repository }}:{{ $k.image.tag }}"
+          imagePullPolicy: {{ $k.image.pullPolicy }}
+          args:
+            - -config.file=/etc/loki/loki.yaml
+            - -target=all
+          ports:
+            - name: http
+              containerPort: 3100
+            - name: grpc
+              containerPort: 9095
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 3100
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: 3100
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 5
+          {{- with $k.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - mountPath: /etc/loki
+              name: lokiconf
+            - mountPath: /loki
+              name: lokidata
+            - mountPath: /tmp
+              name: tmp
+      {{- include "keenpg-operator.placement" $lg | nindent 6 }}
+      volumes:
+        - name: lokiconf
+          configMap:
+            name: keenpg-loki
+        - name: lokidata
+          persistentVolumeClaim:
+            claimName: lokidata
+        - name: tmp
+          emptyDir: {}
+{{- end }}

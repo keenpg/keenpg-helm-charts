@@ -2,6 +2,7 @@ apiVersion: keenpg.io/v1beta1
 kind: KeenPGCluster
 metadata:
   name: hippo-ha
+  namespace: test
 spec:
   postgresVersion: 18
   instances:
@@ -34,6 +35,7 @@ spec:
             resources:
               requests:
                 storage: 1Gi
+  instrumentation: {}
   proxy:
     pgBouncer:
       replicas: 2
