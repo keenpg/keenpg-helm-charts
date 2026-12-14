@@ -42,6 +42,13 @@ spec:
                   fieldPath: metadata.namespace
             - name: KEENPGO_OPERATOR_NAME
               value: {{ include "keenpg-operator.fullname" . | quote }}
+            # monitoring.enabled / logging.enabled install these in this namespace
+            - name: KEENPGO_PROMETHEUS_URL
+              value: {{ .Values.console.prometheusURL | default (printf "http://keenpg-prometheus.%s.svc:9090" .Release.Namespace) | quote }}
+            - name: KEENPGO_GRAFANA_URL
+              value: {{ .Values.console.grafanaURL | default (printf "http://keenpg-grafana.%s.svc:3000" .Release.Namespace) | quote }}
+            - name: KEENPGO_LOKI_SERVICE
+              value: keenpg-loki
             - name: KEENPGO_ADMIN_USER
               valueFrom:
                 secretKeyRef:

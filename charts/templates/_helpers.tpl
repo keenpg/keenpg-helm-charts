@@ -135,3 +135,58 @@ imagePullSecrets:
   resources: [volumesnapshots]
   verbs: [create, delete, get, list, patch, watch]
 {{- end -}}
+
+{{/*
+Monitoring and logging. The selector labels are the ones config/monitoring
+and config/logging (kustomize) set, so a stack installed with kubectl can be
+taken over by Helm without deleting its data (see the README).
+Call with (dict "ctx" $ "component" "keenpg-grafana").
+*/}}
+{{- define "keenpg-operator.monitoringSelectorLabels" -}}
+app.kubernetes.io/name: keenpg-monitoring
+vendor: keenpg
+app.kubernetes.io/component: {{ .component }}
+{{- end -}}
+
+{{- define "keenpg-operator.monitoringLabels" -}}
+{{ include "keenpg-operator.commonLabels" .ctx }}
+{{ include "keenpg-operator.monitoringSelectorLabels" . }}
+{{- end -}}
+
+{{- define "keenpg-operator.loggingSelectorLabels" -}}
+app.kubernetes.io/name: keenpg-logging
+vendor: keenpg
+app.kubernetes.io/component: keenpg-loki
+{{- end -}}
+
+{{- define "keenpg-operator.loggingLabels" -}}
+{{ include "keenpg-operator.commonLabels" . }}
+{{ include "keenpg-operator.loggingSelectorLabels" . }}
+{{- end -}}
+
+{{/* storageClassName line of a PVC: "" = cluster default, "-" = none. Call with the storage values. */}}
+{{- define "keenpg-operator.storageClass" -}}
+{{- if .storageClassName }}
+storageClassName: {{ if eq .storageClassName "-" }}""{{ else }}{{ .storageClassName }}{{ end }}
+{{- end }}
+{{- end -}}
+
+{{/* Placement of the monitoring / logging pods. Call with .Values.monitoring or .Values.logging. */}}
+{{- define "keenpg-operator.placement" -}}
+{{- with .nodeSelector }}
+nodeSelector:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .affinity }}
+affinity:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .tolerations }}
+tolerations:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end -}}
+
+{{- define "keenpg-operator.grafanaAdminSecret" -}}
+{{- default "grafana-admin" .Values.monitoring.grafana.admin.existingSecret -}}
+{{- end -}}

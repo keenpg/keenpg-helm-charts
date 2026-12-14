@@ -1,0 +1,172 @@
+{{- $m := .Values.monitoring | default dict }}
+{{- if $m.enabled }}
+{{- $p := $m.prometheus }}
+{{- $l := dict "ctx" $ "component" "keenpg-prometheus" }}
+# Prometheus: scrapes the exporters / OpenTelemetry collectors of every KeenPG
+# cluster (all namespaces) and the operator. Same as config/monitoring/prometheus.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prometheus
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+{{- include "keenpg-operator.imagePullSecrets" . | nindent 0 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $p.clusterRoleName }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - nonResourceURLs: [/metrics]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $p.clusterRoleName }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $p.clusterRoleName }}
+subjects:
+  - kind: ServiceAccount
+    name: prometheus
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keenpg-prometheus
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+data:
+  prometheus.yml: |-
+    {{- .Files.Get "files/monitoring/prometheus.yml" | nindent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alert-rules-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+data:
+  keenpg-alert-rules-pg.yml: |-
+    {{- .Files.Get "files/monitoring/keenpg-alert-rules-pg.yml" | nindent 4 }}
+  {{- with $p.extraRules }}
+  extra-rules.yml: |-
+    {{- . | nindent 4 }}
+  {{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheusdata
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+  annotations:
+    # keep the stored metrics on helm uninstall
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- include "keenpg-operator.storageClass" $p.storage | nindent 2 }}
+  resources:
+    requests:
+      storage: {{ $p.storage.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keenpg-prometheus
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "keenpg-operator.monitoringSelectorLabels" $l | nindent 4 }}
+  ports:
+    - name: prometheus
+      port: 9090
+      targetPort: 9090
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keenpg-prometheus
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "keenpg-operator.monitoringSelectorLabels" $l | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "keenpg-operator.monitoringLabels" $l | nindent 8 }}
+      annotations:
+        checksum/config: {{ printf "%s%s%s" (.Files.Get "files/monitoring/prometheus.yml") (.Files.Get "files/monitoring/keenpg-alert-rules-pg.yml") $p.extraRules | sha256sum }}
+    spec:
+      serviceAccountName: prometheus
+      {{- include "keenpg-operator.imagePullSecrets" . | nindent 6 }}
+      {{- if not $m.openshift }}
+      securityContext:
+        fsGroup: {{ $m.fsGroup }}
+      {{- end }}
+      containers:
+        - name: prometheus
+          image: "{{ $p.image.repository }}:{{ $p.image.tag }}"
+          imagePullPolicy: {{ $p.image.pullPolicy }}
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time={{ $p.retention }}
+          ports:
+            - containerPort: 9090
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: 9090
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9090
+          {{- with $p.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - mountPath: /etc/prometheus
+              name: prometheusconf
+            - mountPath: /prometheus
+              name: prometheusdata
+            - mountPath: /etc/prometheus/alert-rules.d
+              name: alertmanagerrules
+      {{- include "keenpg-operator.placement" $m | nindent 6 }}
+      volumes:
+        - name: prometheusconf
+          configMap:
+            name: keenpg-prometheus
+        - name: prometheusdata
+          persistentVolumeClaim:
+            claimName: prometheusdata
+        - name: alertmanagerrules
+          configMap:
+            name: alert-rules-config
+{{- end }}

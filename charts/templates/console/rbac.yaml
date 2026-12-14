@@ -33,6 +33,18 @@ rules:
   - apiGroups: [""]
     resources: [pods/exec]
     verbs: [create]
+  # Multi-site mode: a console on another site reaches the databases of this
+  # one through the API server only (SQL through a port-forward, Patroni
+  # through the pods proxy)
+  - apiGroups: [""]
+    resources: [pods/portforward]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [pods/proxy]
+    verbs: [get]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list]
   # "Delete pod" button (pods of Postgres clusters only; checked by the console)
   - apiGroups: [""]
     resources: [pods]
@@ -57,10 +69,11 @@ rules:
   - apiGroups: [""]
     resources: [persistentvolumeclaims]
     verbs: [create, delete]
-  # Migration: the pgBackRest configuration of the source cluster
+  # Migration: the pgBackRest configuration of the source cluster; multi-site
+  # mode: a standby on another site gets copies of the ConfigMaps its source uses
   - apiGroups: [""]
     resources: [configmaps]
-    verbs: [get]
+    verbs: [get, create, update]
   - apiGroups: [apps]
     resources: [deployments, statefulsets]
     verbs: [get, list]

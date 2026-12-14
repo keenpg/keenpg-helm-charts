@@ -1,0 +1,218 @@
+{{- $m := .Values.monitoring | default dict }}
+{{- if $m.enabled }}
+{{- $g := $m.grafana }}
+{{- $l := dict "ctx" $ "component" "keenpg-grafana" }}
+# Grafana: the KeenPG dashboards, shown inside the console (Observability >
+# Dashboards) under /grafana/. Data sources: Prometheus and Loki.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: grafana
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+{{- include "keenpg-operator.imagePullSecrets" . | nindent 0 }}
+{{- if not $g.admin.existingSecret }}
+{{- /* Keep the password across upgrades; generate one the first time. */ -}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace "grafana-admin" | default dict }}
+{{- $data := get $existing "data" | default dict }}
+{{- $old := get $data "password" | default "" | b64dec }}
+{{- $password := $g.admin.password | default $old | default (randAlphaNum 20) }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-admin
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+type: Opaque
+stringData:
+  username: {{ $g.admin.username | quote }}
+  password: {{ $password | quote }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+data:
+  keenpg_grafana_datasource.yml: |-
+    {{- .Files.Get "files/monitoring/keenpg_grafana_datasource.yml" | nindent 4 }}
+---
+# The dashboards are split in two ConfigMaps: one would be too large.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards-1
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+data:
+  {{- range $f := list "pgbackrest.json" "pgbouncer_direct.json" "pod_details.json" "postgresql_details.json" "postgresql_overview.json" "postgresql_service_health.json" "prometheus_alerts.json" }}
+  {{ $f }}: |-
+    {{- $.Files.Get (printf "files/monitoring/dashboards/%s" $f) | nindent 4 }}
+  {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards-2
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+data:
+  {{- range $f := list "keenpg_grafana_dashboards.yml" "query_statistics.json" "postgresql_top_queries.json" }}
+  {{ $f }}: |-
+    {{- $.Files.Get (printf "files/monitoring/dashboards/%s" $f) | nindent 4 }}
+  {{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafanadata
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- include "keenpg-operator.storageClass" $g.storage | nindent 2 }}
+  resources:
+    requests:
+      storage: {{ $g.storage.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keenpg-grafana
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+spec:
+  type: {{ $g.service.type }}
+  selector:
+    {{- include "keenpg-operator.monitoringSelectorLabels" $l | nindent 4 }}
+  ports:
+    - name: grafana
+      port: 3000
+      targetPort: 3000
+      {{- if and (eq $g.service.type "NodePort") $g.service.nodePort }}
+      nodePort: {{ $g.service.nodePort }}
+      {{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keenpg-grafana
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "keenpg-operator.monitoringSelectorLabels" $l | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "keenpg-operator.monitoringLabels" $l | nindent 8 }}
+      annotations:
+        # Grafana reads data sources only when it starts
+        checksum/datasources: {{ .Files.Get "files/monitoring/keenpg_grafana_datasource.yml" | sha256sum }}
+    spec:
+      serviceAccountName: grafana
+      {{- include "keenpg-operator.imagePullSecrets" . | nindent 6 }}
+      {{- if not $m.openshift }}
+      securityContext:
+        fsGroup: {{ $m.fsGroup }}
+      {{- end }}
+      containers:
+        - name: grafana
+          image: "{{ $g.image.repository }}:{{ $g.image.tag }}"
+          imagePullPolicy: {{ $g.image.pullPolicy }}
+          ports:
+            - containerPort: 3000
+          env:
+            - name: GF_PATHS_DATA
+              value: /data/grafana/data
+            - name: GF_SECURITY_ADMIN_USER__FILE
+              value: /conf/admin/username
+            - name: GF_SECURITY_ADMIN_PASSWORD__FILE
+              value: /conf/admin/password
+            - name: PROM_HOST
+              value: keenpg-prometheus
+            - name: PROM_PORT
+              value: "9090"
+            # Shown inside the KeenPG console (Observability > Dashboards):
+            # the console passes /grafana/ to Grafana and says who is signed in.
+            - name: GF_SERVER_ROOT_URL
+              value: "%(protocol)s://%(domain)s:%(http_port)s/grafana/"
+            - name: GF_SERVER_SERVE_FROM_SUB_PATH
+              value: "true"
+            - name: GF_SECURITY_ALLOW_EMBEDDING
+              value: "true"
+            - name: GF_AUTH_PROXY_ENABLED
+              value: "true"
+            - name: GF_AUTH_PROXY_HEADER_NAME
+              value: X-WEBAUTH-USER
+            - name: GF_AUTH_PROXY_HEADER_PROPERTY
+              value: username
+            - name: GF_AUTH_PROXY_HEADERS
+              value: "Role:X-WEBAUTH-ROLE"
+            - name: GF_AUTH_PROXY_AUTO_SIGN_UP
+              value: "true"
+            - name: GF_USERS_AUTO_ASSIGN_ORG_ROLE
+              value: Viewer
+          livenessProbe:
+            httpGet:
+              path: /grafana/api/health
+              port: 3000
+            initialDelaySeconds: 25
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /grafana/api/health
+              port: 3000
+          {{- with $g.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - mountPath: /data
+              name: grafanadata
+            - mountPath: /conf/admin
+              name: grafana-admin
+            - mountPath: /etc/grafana/provisioning/datasources
+              name: grafana-datasources
+            - mountPath: /etc/grafana/provisioning/dashboards
+              name: grafana-dashboards
+      {{- include "keenpg-operator.placement" $m | nindent 6 }}
+      volumes:
+        - name: grafanadata
+          persistentVolumeClaim:
+            claimName: grafanadata
+        - name: grafana-admin
+          secret:
+            secretName: {{ include "keenpg-operator.grafanaAdminSecret" . }}
+        - name: grafana-datasources
+          configMap:
+            name: grafana-datasources
+        - name: grafana-dashboards
+          projected:
+            sources:
+              - configMap:
+                  name: grafana-dashboards-1
+              - configMap:
+                  name: grafana-dashboards-2
+              # "PostgreSQL Logs", from logging.enabled
+              - configMap:
+                  name: grafana-dashboards-logging
+                  optional: true
+{{- end }}

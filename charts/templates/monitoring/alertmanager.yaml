@@ -1,0 +1,125 @@
+{{- $m := .Values.monitoring | default dict }}
+{{- if and $m.enabled $m.alertmanager.enabled }}
+{{- $a := $m.alertmanager }}
+{{- $l := dict "ctx" $ "component" "keenpg-alertmanager" }}
+{{- $conf := $a.config | default (.Files.Get "files/monitoring/alertmanager.yml") }}
+# Alertmanager: sends the alerts of keenpg-alert-rules-pg.yml (e-mail, Slack...).
+# Prometheus finds it by the label app.kubernetes.io/component=keenpg-alertmanager.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: alertmanager
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+{{- include "keenpg-operator.imagePullSecrets" . | nindent 0 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+data:
+  alertmanager.yml: |-
+    {{- $conf | nindent 4 }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: alertmanagerdata
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- include "keenpg-operator.storageClass" $a.storage | nindent 2 }}
+  resources:
+    requests:
+      storage: {{ $a.storage.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keenpg-alertmanager
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "keenpg-operator.monitoringSelectorLabels" $l | nindent 4 }}
+  ports:
+    - name: alertmanager
+      port: 9093
+      targetPort: 9093
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keenpg-alertmanager
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "keenpg-operator.monitoringLabels" $l | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "keenpg-operator.monitoringSelectorLabels" $l | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "keenpg-operator.monitoringLabels" $l | nindent 8 }}
+      annotations:
+        checksum/config: {{ $conf | sha256sum }}
+    spec:
+      serviceAccountName: alertmanager
+      {{- include "keenpg-operator.imagePullSecrets" . | nindent 6 }}
+      {{- if not $m.openshift }}
+      securityContext:
+        fsGroup: {{ $m.fsGroup }}
+      {{- end }}
+      containers:
+        - name: alertmanager
+          image: "{{ $a.image.repository }}:{{ $a.image.tag }}"
+          imagePullPolicy: {{ $a.image.pullPolicy }}
+          args:
+            - --config.file=/etc/alertmanager/alertmanager.yml
+            - --storage.path=/alertmanager
+            - --log.level=info
+            - --cluster.advertise-address=0.0.0.0:9093
+          ports:
+            - containerPort: 9093
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: 9093
+            initialDelaySeconds: 25
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9093
+          {{- with $a.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - mountPath: /etc/alertmanager
+              name: alertmanagerconf
+            - mountPath: /alertmanager
+              name: alertmanagerdata
+      {{- include "keenpg-operator.placement" $m | nindent 6 }}
+      volumes:
+        - name: alertmanagerconf
+          configMap:
+            name: alertmanager-config
+        - name: alertmanagerdata
+          persistentVolumeClaim:
+            claimName: alertmanagerdata
+{{- end }}

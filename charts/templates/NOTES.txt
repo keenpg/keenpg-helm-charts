@@ -23,4 +23,29 @@ Console:
   user:     {{ .Values.console.admin.username }}
   password: kubectl -n {{ .Release.Namespace }} get secret {{ include "keenpg-operator.consoleAdminSecret" . }} -o jsonpath='{.data.password}' | base64 -d; echo
   (change it in Settings > Users after the first sign-in)
+{{- $remote := .Values.console.remoteSiteAccess | default dict }}
+{{- if $remote.enabled }}
+
+Multi-site: the console of another site can manage this site. Give it these three
+values (top bar > Multi-site > Add site):
+  token:  kubectl -n {{ .Release.Namespace }} get secret keenpgo-console-remote -o jsonpath='{.data.token}' | base64 -d; echo
+  CA:     kubectl -n {{ .Release.Namespace }} get secret keenpgo-console-remote -o jsonpath='{.data.ca\.crt}' | base64 -d
+  server: kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'; echo
+{{- end }}
+{{- end }}
+{{- $m := .Values.monitoring | default dict }}
+{{- $lg := .Values.logging | default dict }}
+{{- if or $m.enabled $lg.enabled }}
+
+Monitoring and logging:
+{{- if $m.enabled }}
+  Prometheus, Grafana{{ if $m.alertmanager.enabled }}, Alertmanager{{ end }}: kubectl -n {{ .Release.Namespace }} get deploy keenpg-prometheus keenpg-grafana
+  Grafana opens inside the console: Observability > Dashboards.
+  Grafana's own login (admin): kubectl -n {{ .Release.Namespace }} get secret {{ include "keenpg-operator.grafanaAdminSecret" . }} -o jsonpath='{.data.password}' | base64 -d; echo
+{{- end }}
+{{- if $lg.enabled }}
+  Loki (logs, kept {{ $lg.loki.retention }}): kubectl -n {{ .Release.Namespace }} get deploy keenpg-loki
+{{- end }}
+  Turn metrics and logs on per cluster in the console: Create cluster > Monitoring
+  and logging, or the cluster's Overview > Features > Monitoring and logging.
 {{- end }}

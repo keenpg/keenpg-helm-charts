@@ -88,6 +88,15 @@ relatedImages:
 # ---------------------------------------------------------------------------
 console:
   enabled: true
+  remoteSiteAccess:
+    # -- Multi-site mode: make a token (Secret keenpgo-console-remote) that the
+    # console of another site uses to manage the clusters of this site.
+    # Turn on at the DR / NDC sites that the DC console should manage.
+    enabled: false
+  # -- Prometheus and Grafana the console reads. Empty = the ones of
+  # monitoring.enabled in this namespace. Set them to use your own.
+  prometheusURL: ""
+  grafanaURL: ""
   image:
     repository: quay.io/keenpg/keenpgo-ui
     tag: v6.0
@@ -157,3 +166,97 @@ console:
     nodeSelector: {}
     tolerations: []
     affinity: {}
+
+# ---------------------------------------------------------------------------
+# Monitoring: Prometheus, Alertmanager and Grafana (same as config/monitoring)
+# ---------------------------------------------------------------------------
+# The console shows Grafana under Observability > Dashboards and reads
+# Prometheus for Insights. Turn a cluster's metrics on in the console
+# (Create cluster > Monitoring and logging, or the cluster's Overview >
+# Features > Monitoring and logging).
+monitoring:
+  enabled: true
+  # -- OpenShift assigns user and group ids itself: true leaves out fsGroup.
+  openshift: false
+  fsGroup: 26
+  prometheus:
+    image:
+      repository: docker.io/prom/prometheus
+      tag: v2.54.1
+      pullPolicy: IfNotPresent
+    # -- How long metrics are kept.
+    retention: 15d
+    storage:
+      size: 5Gi
+      # -- Empty = cluster default StorageClass. "-" = no class.
+      storageClassName: ""
+    # -- Name of the ClusterRole/ClusterRoleBinding Prometheus uses to find
+    # the database pods (cluster-wide names: change for a second install).
+    clusterRoleName: keenpg-prometheus
+    # -- Extra alert rules, added to files/monitoring/keenpg-alert-rules-pg.yml
+    # (a Prometheus rules file as YAML text: "groups: [...]").
+    extraRules: ""
+    resources: {}
+  alertmanager:
+    enabled: true
+    image:
+      repository: docker.io/prom/alertmanager
+      tag: v0.28.1
+      pullPolicy: IfNotPresent
+    # -- Your own alertmanager.yml (receivers: e-mail, Slack, PagerDuty...).
+    # Empty = files/monitoring/alertmanager.yml (an e-mail example).
+    #   --set-file monitoring.alertmanager.config=./alertmanager.yml
+    config: ""
+    storage:
+      size: 5Gi
+      storageClassName: ""
+    resources: {}
+  grafana:
+    image:
+      repository: docker.io/grafana/grafana
+      tag: 11.1.13
+      pullPolicy: IfNotPresent
+    admin:
+      username: admin
+      # -- Leave empty to generate a random password (kept across upgrades).
+      password: ""
+      # -- Use an existing Secret (keys "username" and "password") instead.
+      existingSecret: ""
+    storage:
+      size: 5Gi
+      storageClassName: ""
+    service:
+      type: ClusterIP
+      # -- Only used when type is NodePort.
+      nodePort: null
+    resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# ---------------------------------------------------------------------------
+# Logging: Loki (same as config/logging). The "PostgreSQL Logs" dashboard
+# appears in Grafana. Turn a cluster's logs on in the console.
+# ---------------------------------------------------------------------------
+logging:
+  enabled: true
+  loki:
+    image:
+      repository: docker.io/grafana/loki
+      tag: 3.7.9
+      pullPolicy: IfNotPresent
+    # -- How long logs are kept.
+    retention: 168h
+    storage:
+      size: 10Gi
+      storageClassName: ""
+    # -- OpenShift assigns user and group ids itself: set to null there.
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { memory: 1Gi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
